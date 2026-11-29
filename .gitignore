@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Frontend build & local env
+frontend/dist/
+frontend/.env.local
+frontend/.env.production
+
+# Android Gradle build caches & local SDK path
+frontend/android/.gradle/
+frontend/android/build/
+frontend/android/app/build/
+frontend/android/capacitor-cordova-android-plugins/build/
+frontend/android/local.properties
+
+# Backend Cloudflare Wrangler cache & secrets
+backend/.wrangler/
+backend/.dev.vars*
+!backend/.dev.vars.example
+backend/.env*
+
+# OS / Editor
+.DS_Store
+Thumbs.db
