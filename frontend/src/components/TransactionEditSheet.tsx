@@ -87,7 +87,7 @@ export function TransactionEditSheet({
           <div>
             <h3 className="text-base font-bold">Chỉnh sửa giao dịch</h3>
             <p className="text-xs text-[var(--text-muted)]">
-              Ghi bởi {tx.createdByName} ·{' '}
+              Ghi lúc{' '}
               {new Date(tx.transactionTime).toLocaleString('vi-VN', {
                 day: '2-digit',
                 month: '2-digit',

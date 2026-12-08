@@ -1,122 +1,103 @@
-import { useEffect, useState } from 'react';
-import {
-  Check,
-  Copy,
-  KeyRound,
-  LogOut,
-  Moon,
-  Plus,
-  QrCode,
-  RotateCcw,
-  Shield,
-  Smartphone,
-  Sun,
-  Trash2,
-  UserX,
-  UserCheck,
-  X,
-} from 'lucide-react';
-import type { InviteItem, UserProfile } from '@shared/api-contract';
-import { api, API_BASE_URL, IS_MOCK_MODE } from '@/services/api';
-import { resetMockDb } from '@/services/mockApi';
-import { useAuth } from '@/store/AuthContext';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Download, Moon, RefreshCw, Smartphone, Sun, Trash2, Upload } from 'lucide-react';
+import { api, API_BASE_URL } from '@/services/api';
 import { useLedger } from '@/store/LedgerContext';
 import { useTheme } from '@/store/ThemeContext';
-import { QrCodeSvg } from '@/components/QrCodeSvg';
+import { APP_VERSION, checkForAppUpdate, type UpdateCheckResult } from '@/lib/appUpdater';
+import { UpdateModal } from '@/components/UpdateModal';
 
 export function SettingsPage() {
-  const { user, updateProfile, logout } = useAuth();
-  const { ledgers, refreshAll } = useLedger();
+  const { refreshAll } = useLedger();
   const { theme, toggleTheme } = useTheme();
 
-  const [hintsInput, setHintsInput] = useState((user?.ownAccountHints ?? []).join(', '));
+  const [hintsInput, setHintsInput] = useState('');
   const [savedHints, setSavedHints] = useState(false);
-
-  // Admin state
-  const [invites, setInvites] = useState<InviteItem[]>([]);
-  const [users, setUsers] = useState<UserProfile[]>([]);
-  const [targetLedgerId, setTargetLedgerId] = useState<string>('');
-  const [maxUses, setMaxUses] = useState(1);
-  const [creatingInvite, setCreatingInvite] = useState(false);
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
-  const [qrInvite, setQrInvite] = useState<InviteItem | null>(null);
-
-  const sharedLedgers = ledgers.filter((l) => l.type === 'shared');
-
-  const loadAdminData = async () => {
-    if (user?.role !== 'admin') return;
-    const [invList, userList] = await Promise.all([api.getInvites(), api.getAdminUsers()]);
-    setInvites(invList);
-    setUsers(userList);
-  };
+  const [dataMsg, setDataMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirmWipe, setConfirmWipe] = useState(0);
+  const [checking, setChecking] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+  const [showUpdate, setShowUpdate] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    loadAdminData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.role]);
+    api.getSettings().then((s) => setHintsInput(s.ownAccountHints.join(', ')));
+  }, []);
 
   const handleSaveHints = async () => {
     const hints = hintsInput
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
-    await updateProfile({ ownAccountHints: hints });
+    await api.updateSettings({ ownAccountHints: hints });
     setSavedHints(true);
     setTimeout(() => setSavedHints(false), 1800);
   };
 
-  const handleCreateInvite = async () => {
-    setCreatingInvite(true);
+  const handleExport = async () => {
+    const payload = await api.exportBackupJson();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const stamp = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `sotien-backup-${stamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    setDataMsg({
+      ok: true,
+      text: `Đã xuất ${payload.ledgers.length} sổ, ${payload.transactions.length} giao dịch.`,
+    });
+  };
+
+  const handleImportFile = async (file: File | undefined) => {
+    if (!file) return;
     try {
-      await api.createInvite({
-        targetLedgerId: targetLedgerId || null,
-        maxUses,
-        expiresInHours: 72,
-      });
-      await loadAdminData();
+      const raw: unknown = JSON.parse(await file.text());
+      if (!window.confirm('Khôi phục sẽ GHI ĐÈ toàn bộ dữ liệu hiện tại trên máy. Tiếp tục?')) return;
+      const res = await api.importBackupJson(raw);
+      await refreshAll();
+      const s = await api.getSettings();
+      setHintsInput(s.ownAccountHints.join(', '));
+      setDataMsg({ ok: true, text: `Đã khôi phục ${res.ledgerCount} sổ, ${res.transactionCount} giao dịch.` });
+    } catch (e) {
+      setDataMsg({ ok: false, text: e instanceof Error ? e.message : 'File sao lưu không hợp lệ.' });
     } finally {
-      setCreatingInvite(false);
+      if (fileRef.current) fileRef.current.value = '';
     }
   };
 
-  const handleCopyInvite = async (code: string) => {
-    const url = `${window.location.origin}/?invite=${code}`;
-    try {
-      await navigator.clipboard.writeText(`${code} (${url})`);
-    } catch {
-      // fallback
+  const handleWipe = async () => {
+    if (confirmWipe < 1) {
+      setConfirmWipe(1);
+      return;
     }
-    setCopiedCode(code);
-    setTimeout(() => setCopiedCode(null), 1800);
-  };
-
-  const handleDeleteInvite = async (code: string) => {
-    await api.deleteInvite(code);
-    await loadAdminData();
-  };
-
-  const handleToggleUserStatus = async (target: UserProfile) => {
-    const nextStatus = target.status === 'active' ? 'revoked' : 'active';
-    await api.updateUserStatus(target.id, nextStatus);
-    await loadAdminData();
-  };
-
-  const handleResetDemo = async () => {
-    resetMockDb();
+    await api.wipeAllLocalData();
+    setConfirmWipe(0);
+    setHintsInput('');
     await refreshAll();
-    await loadAdminData();
+    setDataMsg({ ok: true, text: 'Đã xoá toàn bộ dữ liệu. Sổ Cá Nhân mới đã được tạo.' });
+  };
+
+  const handleCheckUpdate = async () => {
+    setChecking(true);
+    setUpdateMsg(null);
+    const res = await checkForAppUpdate({ timeoutMs: 8000 });
+    setChecking(false);
+    setUpdateInfo(res);
+    if (res.hasUpdate) setShowUpdate(true);
+    else setUpdateMsg(res.error ?? 'Bạn đang dùng phiên bản mới nhất.');
   };
 
   return (
     <div className="space-y-4">
-      {/* Hồ sơ & Theme OLED */}
       <section className="rounded-3xl oled-card p-4 space-y-3.5">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-base font-extrabold">{user?.displayName}</p>
-            <p className="text-xs text-[var(--text-muted)]">
-              @{user?.username} · {user?.role === 'admin' ? '👑 Quản trị viên' : '👤 Thành viên'}
-            </p>
+            <p className="text-base font-extrabold">Sổ Tiền</p>
+            <p className="text-xs text-[var(--text-muted)]">Dùng offline · không cần tài khoản</p>
           </div>
           <button
             type="button"
@@ -163,222 +144,85 @@ export function SettingsPage() {
         </div>
       </section>
 
-      {/* Hướng dẫn Share ảnh trên Android */}
-      <section className="rounded-3xl oled-card p-4 space-y-2">
+      <section className="rounded-3xl oled-card p-4 space-y-3">
         <div className="flex items-center gap-2">
           <Smartphone className="h-4 w-4 text-emerald-400" />
-          <h2 className="text-sm font-bold">Mẹo dùng nhanh trên Android</h2>
+          <h2 className="text-sm font-bold">Dữ liệu trên thiết bị &amp; Sao lưu</h2>
         </div>
-        <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-          Sau khi đóng gói file <strong>.apk</strong> bằng Capacitor, bạn chỉ cần chụp màn hình chuyển khoản ở app ngân hàng → bấm <strong>Chia sẻ (Share)</strong> → chọn <strong>Sổ Tiền</strong> để ảnh mở thẳng vào màn hình đọc AI.
+        <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-300">
+          Dữ liệu chỉ lưu trên điện thoại này. Nếu gỡ cài đặt app, toàn bộ dữ liệu sẽ bị xoá. Hãy xuất file sao lưu
+          trước khi đổi máy hoặc gỡ app.
         </p>
-        <div className="rounded-xl oled-elevated px-3 py-2 text-[11px] text-[var(--text-muted)]">
-          Chế độ kết nối:{' '}
-          <strong className={IS_MOCK_MODE ? 'text-amber-400' : 'text-emerald-400'}>
-            {IS_MOCK_MODE ? 'Mock Local (chờ ghép Backend Codex)' : API_BASE_URL}
-          </strong>
-        </div>
-      </section>
-
-      {/* Khu vực Quản trị Admin (Mã mời & Thành viên) */}
-      {user?.role === 'admin' && (
-        <section className="rounded-3xl oled-card p-4 space-y-4">
-          <div className="flex items-center gap-2">
-            <Shield className="h-4 w-4 text-emerald-400" />
-            <h2 className="text-sm font-bold">Quản trị nội bộ (Admin)</h2>
-          </div>
-
-          {/* Tạo mã mời mới */}
-          <div className="space-y-2.5 rounded-2xl oled-elevated p-3.5">
-            <p className="text-xs font-bold">Tạo mã / link mời thành viên mới</p>
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={targetLedgerId}
-                onChange={(e) => setTargetLedgerId(e.target.value)}
-                className="rounded-xl bg-[var(--bg-surface)] px-2.5 py-2 text-xs outline-none ring-1 ring-[var(--border-subtle)]"
-              >
-                <option value="">Chỉ tạo sổ cá nhân</option>
-                {sharedLedgers.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    Vào sổ: {l.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={maxUses}
-                onChange={(e) => setMaxUses(Number(e.target.value))}
-                className="rounded-xl bg-[var(--bg-surface)] px-2.5 py-2 text-xs outline-none ring-1 ring-[var(--border-subtle)]"
-              >
-                <option value={1}>Tối đa 1 người</option>
-                <option value={3}>Tối đa 3 người</option>
-                <option value={5}>Tối đa 5 người</option>
-              </select>
-            </div>
-            <button
-              type="button"
-              disabled={creatingInvite}
-              onClick={handleCreateInvite}
-              className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 py-2.5 text-xs font-bold text-slate-950"
-            >
-              <Plus className="h-4 w-4" />
-              {creatingInvite ? 'Đang tạo mã...' : 'Tạo mã mời (hạn 72 giờ)'}
-            </button>
-          </div>
-
-          {/* Danh sách mã mời đang hoạt động */}
-          <div className="space-y-2">
-            <p className="text-xs font-semibold text-[var(--text-secondary)]">
-              Mã mời đang có ({invites.length})
-            </p>
-            {invites.map((inv) => (
-              <div
-                key={inv.code}
-                className="flex items-center justify-between gap-2 rounded-2xl oled-elevated px-3 py-2.5"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <KeyRound className="h-3.5 w-3.5 text-emerald-400" />
-                    <span className="font-mono text-xs font-bold tracking-wider">{inv.code}</span>
-                  </div>
-                  <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">
-                    Đã dùng {inv.usedCount}/{inv.maxUses} ·{' '}
-                    {inv.targetLedgerName ? `Vào ${inv.targetLedgerName}` : 'Sổ riêng'}
-                  </p>
-                </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setQrInvite(inv)}
-                    className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-white/10"
-                    title="Hiện mã QR"
-                  >
-                    <QrCode className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleCopyInvite(inv.code)}
-                    className="rounded-lg p-1.5 text-emerald-400 hover:bg-white/10"
-                    title="Sao chép mã & link"
-                  >
-                    {copiedCode === inv.code ? (
-                      <Check className="h-4 w-4" />
-                    ) : (
-                      <Copy className="h-4 w-4" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteInvite(inv.code)}
-                    className="rounded-lg p-1.5 text-rose-400 hover:bg-white/10"
-                    title="Hủy mã mời"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Danh sách thành viên */}
-          <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
-            <p className="text-xs font-semibold text-[var(--text-secondary)]">
-              Thành viên đã cấp quyền ({users.length})
-            </p>
-            {users.map((u) => (
-              <div
-                key={u.id}
-                className="flex items-center justify-between rounded-2xl oled-elevated px-3 py-2.5"
-              >
-                <div>
-                  <p className="text-xs font-bold">
-                    {u.displayName}{' '}
-                    <span className="font-normal text-[var(--text-muted)]">(@{u.username})</span>
-                  </p>
-                  <p className="text-[10px] text-[var(--text-muted)]">
-                    {u.role === 'admin' ? 'Admin' : 'Thành viên'} ·{' '}
-                    <span className={u.status === 'active' ? 'text-emerald-400' : 'text-rose-400'}>
-                      {u.status === 'active' ? 'Đang hoạt động' : 'Đã khóa'}
-                    </span>
-                  </p>
-                </div>
-                {u.id !== user.id && (
-                  <button
-                    type="button"
-                    onClick={() => handleToggleUserStatus(u)}
-                    className={`flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold ${
-                      u.status === 'active'
-                        ? 'bg-rose-500/15 text-rose-400'
-                        : 'bg-emerald-500/15 text-emerald-400'
-                    }`}
-                  >
-                    {u.status === 'active' ? (
-                      <>
-                        <UserX className="h-3.5 w-3.5" /> Khóa
-                      </>
-                    ) : (
-                      <>
-                        <UserCheck className="h-3.5 w-3.5" /> Mở lại
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Tác vụ hệ thống */}
-      <div className="space-y-2.5">
-        {IS_MOCK_MODE && (
+        <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={handleResetDemo}
-            className="w-full flex items-center justify-center gap-2 rounded-2xl oled-card py-3 text-xs font-semibold text-amber-400"
+            onClick={handleExport}
+            className="flex items-center justify-center gap-1.5 rounded-xl oled-elevated py-2.5 text-xs font-semibold text-emerald-400"
           >
-            <RotateCcw className="h-4 w-4" />
-            Khôi phục dữ liệu Demo ban đầu
+            <Download className="h-4 w-4" />
+            Xuất sao lưu (.json)
           </button>
-        )}
-
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            className="flex items-center justify-center gap-1.5 rounded-xl oled-elevated py-2.5 text-xs font-semibold text-sky-400"
+          >
+            <Upload className="h-4 w-4" />
+            Khôi phục từ file
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => handleImportFile(e.target.files?.[0])}
+          />
+        </div>
         <button
           type="button"
-          onClick={logout}
-          className="w-full flex items-center justify-center gap-2 rounded-2xl border border-rose-500/30 bg-rose-500/10 py-3.5 text-sm font-bold text-rose-400 active:scale-[0.98]"
+          onClick={handleWipe}
+          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 py-2.5 text-xs font-bold text-rose-400"
         >
-          <LogOut className="h-4 w-4" />
-          Đăng xuất
+          <Trash2 className="h-4 w-4" />
+          {confirmWipe ? 'Bấm lần nữa để XOÁ TOÀN BỘ dữ liệu' : 'Xoá toàn bộ dữ liệu'}
         </button>
-      </div>
+        {confirmWipe > 0 && (
+          <button
+            type="button"
+            onClick={() => setConfirmWipe(0)}
+            className="w-full text-center text-[11px] text-[var(--text-muted)]"
+          >
+            Huỷ
+          </button>
+        )}
+        {dataMsg && (
+          <p className={`text-xs ${dataMsg.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{dataMsg.text}</p>
+        )}
+      </section>
 
-      {/* Modal QR mã mời */}
-      {qrInvite && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-6 backdrop-blur-xs">
-          <div className="w-full max-w-xs rounded-3xl bg-[var(--bg-surface)] border border-[var(--border-strong)] p-5 text-center">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold">Mã QR mời thành viên</h3>
-              <button
-                type="button"
-                onClick={() => setQrInvite(null)}
-                className="rounded-full p-1 text-[var(--text-muted)]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="my-3 flex justify-center">
-              <QrCodeSvg value={`${window.location.origin}/?invite=${qrInvite.code}`} size={180} />
-            </div>
-            <p className="font-mono text-base font-extrabold tracking-widest text-emerald-400">
-              {qrInvite.code}
-            </p>
-            <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-              {qrInvite.targetLedgerName
-                ? `Mời trực tiếp vào: ${qrInvite.targetLedgerName}`
-                : 'Cấp quyền dùng Sổ Tiền độc lập'}
-            </p>
+      <section className="rounded-3xl oled-card p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-bold">Cập nhật ứng dụng</h2>
+            <p className="text-[11px] text-[var(--text-muted)]">Phiên bản hiện tại: v{APP_VERSION}</p>
           </div>
+          <button
+            type="button"
+            onClick={handleCheckUpdate}
+            disabled={checking}
+            className="flex items-center gap-1.5 rounded-xl oled-elevated px-3 py-2 text-xs font-semibold text-emerald-400 disabled:opacity-60"
+          >
+            <RefreshCw className={`h-4 w-4 ${checking ? 'animate-spin' : ''}`} />
+            Kiểm tra cập nhật
+          </button>
         </div>
-      )}
+        {updateMsg && <p className="text-xs text-[var(--text-secondary)]">{updateMsg}</p>}
+        <p className="rounded-xl oled-elevated px-3 py-2 text-[11px] text-[var(--text-muted)]">
+          Quét ảnh AI qua: <strong className="text-emerald-400">{API_BASE_URL}</strong>
+        </p>
+      </section>
+
+      {showUpdate && updateInfo && <UpdateModal info={updateInfo} onClose={() => setShowUpdate(false)} />}
     </div>
   );
 }

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Plus, Users, User, X } from 'lucide-react';
+﻿import { useState } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, Plus, User, X } from 'lucide-react';
 import { formatMonthLabel, parseVndAmount } from '@shared/money';
 import { useLedger } from '@/store/LedgerContext';
 
@@ -8,8 +8,7 @@ export function LedgerMonthHeader() {
   const [openPicker, setOpenPicker] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState('');
-  const [newType, setNewType] = useState<'shared' | 'personal'>('shared');
-  const [newBudget, setNewBudget] = useState('15000000');
+  const [newBudget, setNewBudget] = useState('');
   const [creating, setCreating] = useState(false);
 
   const handleCreate = async () => {
@@ -18,7 +17,7 @@ export function LedgerMonthHeader() {
     try {
       await createLedger({
         name: newName.trim(),
-        type: newType,
+        type: 'personal',
         monthlyBudget: parseVndAmount(newBudget),
       });
       setNewName('');
@@ -39,11 +38,7 @@ export function LedgerMonthHeader() {
             className="flex items-center gap-2 rounded-2xl oled-elevated px-3 py-2 text-left transition-colors active:scale-[0.98]"
           >
             <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
-              {activeLedger?.type === 'shared' ? (
-                <Users className="h-3.5 w-3.5" />
-              ) : (
-                <User className="h-3.5 w-3.5" />
-              )}
+              <User className="h-3.5 w-3.5" />
             </span>
             <div>
               <div className="flex items-center gap-1">
@@ -118,19 +113,11 @@ export function LedgerMonthHeader() {
                     >
                       <div className="flex items-center gap-3">
                         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-                          {ldg.type === 'shared' ? (
-                            <Users className="h-5 w-5" />
-                          ) : (
-                            <User className="h-5 w-5" />
-                          )}
+                          <User className="h-5 w-5" />
                         </div>
                         <div>
                           <p className="text-sm font-bold">{ldg.name}</p>
-                          <p className="text-xs text-[var(--text-muted)]">
-                            {ldg.type === 'shared'
-                              ? `Sổ chung · ${ldg.memberCount} thành viên`
-                              : 'Sổ cá nhân riêng tư'}
-                          </p>
+                          <p className="text-xs text-[var(--text-muted)]">Sổ chi tiêu lưu trên máy</p>
                         </div>
                       </div>
                       {isSelected && (
@@ -164,30 +151,6 @@ export function LedgerMonthHeader() {
                     placeholder="VD: Quỹ Du Lịch Đà Lạt"
                     className="w-full rounded-xl oled-elevated px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500"
                   />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setNewType('shared')}
-                    className={`rounded-xl py-2.5 text-xs font-semibold ${
-                      newType === 'shared'
-                        ? 'bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-500'
-                        : 'oled-elevated text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    👥 Sổ chung (mời được)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNewType('personal')}
-                    className={`rounded-xl py-2.5 text-xs font-semibold ${
-                      newType === 'personal'
-                        ? 'bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-500'
-                        : 'oled-elevated text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    👤 Sổ cá nhân
-                  </button>
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">

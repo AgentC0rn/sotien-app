@@ -168,7 +168,6 @@ export function HomePage({ onOpenScan, onGoHistory, onSelectTransaction }: HomeP
                 key={tx.id}
                 tx={tx}
                 category={tx.categoryId ? catMap.get(tx.categoryId) : undefined}
-                showMemberBadge={activeLedger?.type === 'shared'}
                 onClick={() => onSelectTransaction(tx)}
               />
             ))}

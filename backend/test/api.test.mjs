@@ -296,3 +296,37 @@ test('Worker and D1 implement the frontend contract', async (t) => {
     assert.equal(expect(await request('/api/admin/users', { token: admin.token }), 200).length, 2);
   });
 });
+
+test('public stateless receipt scan works without authentication', async (t) => {
+  const payload = { imageBase64: image, mimeType: 'image/png', imageHash: 'e'.repeat(64) };
+  const scan = (body = payload) => request('/api/public/receipts/parse', { method: 'POST', body });
+
+  await t.test('valid scan needs no Authorization header and uses client categories', async () => {
+    generated = { isFinancialDocument: true, transactions: [mockRow] };
+    const before = upstreamCalls.length;
+    const result = expect(await scan({
+      ...payload,
+      categories: [{ name: 'Ăn uống', type: 'expense' }],
+      ownAccountHints: ['NGUYEN VAN A'],
+    }), 200);
+    assert.equal(result.drafts.length, 1);
+    assert.equal(result.drafts[0].amount, 45000);
+    assert.equal(result.drafts[0].suggestedCategoryName, 'Ăn uống');
+    assert.equal(result.drafts[0].duplicateWarning, null);
+    const [context] = upstreamCalls[before].body.contents[0].parts;
+    assert.deepEqual(JSON.parse(context.text).ownAccountHints, ['NGUYEN VAN A']);
+  });
+
+  await t.test('invalid image hash is rejected before calling Gemini', async () => {
+    const before = upstreamCalls.length;
+    expect(await scan({ ...payload, imageHash: 'bad' }), 400, 'VALIDATION_ERROR');
+    assert.equal(upstreamCalls.length, before);
+  });
+
+  await t.test('non-financial image returns rejection', async () => {
+    generated = { isFinancialDocument: false, rejectionReason: 'Không có giao dịch.', transactions: [] };
+    assert.deepEqual(expect(await scan(), 200), {
+      isFinancialDocument: false, rejectionReason: 'Không có giao dịch.', drafts: [],
+    });
+  });
+});

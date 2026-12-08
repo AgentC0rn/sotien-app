@@ -1,29 +1,20 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import type { TransactionItem } from '@shared/api-contract';
-import { AuthProvider, useAuth } from '@/store/AuthContext';
 import { LedgerProvider, useLedger } from '@/store/LedgerContext';
 import { ThemeProvider } from '@/store/ThemeContext';
+import { checkForAppUpdate, type UpdateCheckResult } from '@/lib/appUpdater';
+import { UpdateModal } from '@/components/UpdateModal';
 import { subscribeNativeIntents } from '@/lib/shareIntent';
 import { AppShell, type MainTab } from '@/components/AppShell';
 import { LedgerMonthHeader } from '@/components/LedgerMonthHeader';
 import { ScanReceiptSheet } from '@/components/ScanReceiptSheet';
 import { TransactionEditSheet } from '@/components/TransactionEditSheet';
-import { LoginPage } from '@/pages/LoginPage';
-import { InviteRegisterPage } from '@/pages/InviteRegisterPage';
 import { HomePage } from '@/pages/HomePage';
 import { HistoryPage } from '@/pages/HistoryPage';
 import { BudgetsPage } from '@/pages/BudgetsPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 
-function getInitialInviteFromUrl(): string {
-  const params = new URLSearchParams(window.location.search);
-  const fromQuery = params.get('invite');
-  if (fromQuery) return fromQuery;
-  const match = window.location.pathname.match(/\/invite\/([A-Za-z0-9_-]+)/);
-  return match?.[1] ?? '';
-}
-
-function AuthenticatedApp({
+function MainApp({
   pendingSharedFiles,
   pendingSharedCaption,
   onClearShared,
@@ -62,7 +53,7 @@ function AuthenticatedApp({
         {activeTab === 'budgets' && <BudgetsPage />}
         {activeTab === 'settings' && (
           <div className="safe-top">
-            <h1 className="mb-3 text-lg font-extrabold">Cài đặt & Quản trị</h1>
+            <h1 className="mb-3 text-lg font-extrabold">Cài đặt</h1>
             <SettingsPage />
           </div>
         )}
@@ -92,20 +83,12 @@ function AuthenticatedApp({
 }
 
 function RootRouter() {
-  const { user, loading } = useAuth();
-  const [authScreen, setAuthScreen] = useState<'login' | 'register'>(() =>
-    getInitialInviteFromUrl() ? 'register' : 'login'
-  );
-  const [inviteCode, setInviteCode] = useState<string>(() => getInitialInviteFromUrl());
   const [sharedFiles, setSharedFiles] = useState<File[]>([]);
   const [sharedCaption, setSharedCaption] = useState<string | undefined>(undefined);
+  const [update, setUpdate] = useState<UpdateCheckResult | null>(null);
 
   useEffect(() => {
     return subscribeNativeIntents({
-      onInviteCode: (code) => {
-        setInviteCode(code);
-        setAuthScreen('register');
-      },
       onSharedFiles: ({ files, caption }) => {
         setSharedFiles(files);
         setSharedCaption(caption);
@@ -113,29 +96,19 @@ function RootRouter() {
     });
   }, []);
 
-  if (loading) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center bg-[var(--bg-base)] text-xs text-[var(--text-muted)]">
-        Đang khởi động Sổ Tiền...
-      </div>
-    );
-  }
-
-  if (!user) {
-    if (authScreen === 'register') {
-      return (
-        <InviteRegisterPage
-          initialInviteCode={inviteCode}
-          onBackLogin={() => setAuthScreen('login')}
-        />
-      );
-    }
-    return <LoginPage onGoRegister={() => setAuthScreen('register')} />;
-  }
+  useEffect(() => {
+    let active = true;
+    checkForAppUpdate().then((res) => {
+      if (active && res.hasUpdate) setUpdate(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <LedgerProvider>
-      <AuthenticatedApp
+      <MainApp
         pendingSharedFiles={sharedFiles}
         pendingSharedCaption={sharedCaption}
         onClearShared={() => {
@@ -143,6 +116,7 @@ function RootRouter() {
           setSharedCaption(undefined);
         }}
       />
+      {update && <UpdateModal info={update} onClose={() => setUpdate(null)} />}
     </LedgerProvider>
   );
 }
@@ -150,9 +124,7 @@ function RootRouter() {
 export default function App() {
   return (
     <ThemeProvider>
-      <AuthProvider>
-        <RootRouter />
-      </AuthProvider>
+      <RootRouter />
     </ThemeProvider>
   );
 }

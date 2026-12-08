@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+﻿import { useMemo, useState } from 'react';
 import { Download, Search, X } from 'lucide-react';
 import type { TransactionItem, TransactionType } from '@shared/api-contract';
 import { formatVnd } from '@shared/money';
@@ -25,11 +25,10 @@ function formatDateGroupHeader(dateKey: string): string {
 }
 
 export function HistoryPage({ onSelectTransaction }: HistoryPageProps) {
-  const { activeLedger, activeMonth, categories, transactions, members } = useLedger();
+  const { activeLedger, activeMonth, categories, transactions } = useLedger();
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | TransactionType>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [memberFilter, setMemberFilter] = useState<string>('all');
 
   const catMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
@@ -38,15 +37,14 @@ export function HistoryPage({ onSelectTransaction }: HistoryPageProps) {
     return transactions.filter((tx) => {
       if (typeFilter !== 'all' && tx.type !== typeFilter) return false;
       if (categoryFilter !== 'all' && tx.categoryId !== categoryFilter) return false;
-      if (memberFilter !== 'all' && tx.createdBy !== memberFilter) return false;
       if (q) {
         const catName = tx.categoryId ? catMap.get(tx.categoryId)?.name.toLowerCase() ?? '' : '';
-        const haystack = `${tx.counterparty} ${tx.note} ${tx.sourceApp ?? ''} ${tx.createdByName} ${catName}`.toLowerCase();
+        const haystack = `${tx.counterparty} ${tx.note} ${tx.sourceApp ?? ''} ${catName}`.toLowerCase();
         if (!haystack.includes(q)) return false;
       }
       return true;
     });
-  }, [transactions, query, typeFilter, categoryFilter, memberFilter, catMap]);
+  }, [transactions, query, typeFilter, categoryFilter, catMap]);
 
   const groupedByDay = useMemo(() => {
     const groups = new Map<string, { items: TransactionItem[]; dayExpense: number }>();
@@ -123,37 +121,6 @@ export function HistoryPage({ onSelectTransaction }: HistoryPageProps) {
         ))}
       </div>
 
-      {/* Lọc thành viên (chỉ hiện khi là Sổ chung) */}
-      {activeLedger?.type === 'shared' && members.length > 1 && (
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          <button
-            type="button"
-            onClick={() => setMemberFilter('all')}
-            className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold ${
-              memberFilter === 'all'
-                ? 'bg-sky-500/20 text-sky-400 ring-1 ring-sky-500/50'
-                : 'oled-elevated text-[var(--text-muted)]'
-            }`}
-          >
-            Mọi người
-          </button>
-          {members.map((m) => (
-            <button
-              key={m.userId}
-              type="button"
-              onClick={() => setMemberFilter(m.userId)}
-              className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold ${
-                memberFilter === m.userId
-                  ? 'bg-sky-500/20 text-sky-400 ring-1 ring-sky-500/50'
-                  : 'oled-elevated text-[var(--text-muted)]'
-              }`}
-            >
-              {m.displayName}
-            </button>
-          ))}
-        </div>
-      )}
-
       {/* Lọc danh mục */}
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
         <button
@@ -208,7 +175,6 @@ export function HistoryPage({ onSelectTransaction }: HistoryPageProps) {
                     key={tx.id}
                     tx={tx}
                     category={tx.categoryId ? catMap.get(tx.categoryId) : undefined}
-                    showMemberBadge={activeLedger?.type === 'shared'}
                     onClick={() => onSelectTransaction(tx)}
                   />
                 ))}

@@ -1,29 +1,24 @@
-# Bàn giao backend, production Cloudflare & Android APK — Sổ Tiền
+# Bàn giao backend, Cloudflare & Android APK — Sổ Tiền v2.0
 
-Cập nhật ngày 28/11/2026.
+Cập nhật ngày 08/12/2026.
 
-## 1. Trạng thái đã triển khai & xác minh
+## 1. Kiến trúc v2.0
+- App **không đăng nhập**, dữ liệu 100% lưu trên máy (IndexedDB, `android:allowBackup="false"` → gỡ app là mất dữ liệu). Có Sao lưu/Khôi phục JSON trong Cài đặt.
+- Chỉ **quét ảnh bill AI** cần mạng: app gọi endpoint ẩn danh, stateless `POST /api/public/receipts/parse` (không đụng D1; app tự kiểm tra trùng 3 tầng trên máy).
+- Các route v1 có xác thực (`/api/auth/*`, `/api/ledgers/*`, `/api/receipts/parse`, `/api/admin/*`) vẫn còn trên Worker để tương thích ngược nhưng app v2.0 không dùng.
+- Tự cập nhật: app kiểm tra `https://api.github.com/repos/AgentC0rn/sotien-app/releases/latest` khi mở (repo Public), tải APK và mở trình cài đặt Android (`AppUpdaterPlugin.java`).
 
-- **Cloudflare Workers Production (`verified-live`)**:
-  - Worker URL: `https://sotien-api.sotien-backend.workers.dev` (Version `85d7f98f-9bd0-4d36-8968-00720e3b9aa8`, Startup `1 ms`, `[placement] region = "gcp:asia-southeast1"` định tuyến thực thi tại `remote-SIN` Singapore để tránh cụm Hong Kong `HKG` bị Google Gemini chặn địa lý).
-  - D1 Remote (APAC): `sotien-db` (`8847cbeb-ed4f-434c-b901-1f2fd6c1c9ea`), đã chạy `0001_init.sql` (`✅`), đã tạo sẵn tài khoản `admin` + `Sổ Cá Nhân` và dọn sạch 2 secret `BOOTSTRAP_ADMIN_*`.
-  - Secrets vận hành trên Cloudflare (3/3): `JWT_SECRET`, `PASSWORD_PEPPER`, `GEMINI_API_KEY`.
-  - Xác minh trực tuyến HTTPS: `OPTIONS /api/auth/login` (`Origin: https://localhost`) → `204`; `GET /api/auth/me` → `401`; `POST /api/receipts/parse` (ảnh tổng hợp) → **`200 OK`** qua `CF_PLACEMENT=remote-SIN` trích xuất chính xác `185.000đ` / `Techcombank` / `Cafe & Trà`.
-- **Android APK (`verified-local` build + `apksigner` + `aapt2`)**:
-  - Đã cài đặt OpenJDK 21 (`C:\Program Files\Microsoft\jdk-21.0.13.102-hotspot`) và Android Command-Line Tools SDK 35 (`C:\Android\Sdk`).
-  - Frontend (`frontend/.env.production` & `frontend/.env.local`) đã trỏ `VITE_USE_MOCK=false`, `VITE_API_BASE_URL=https://sotien-api.sotien-backend.workers.dev`, build và đồng bộ qua `npx cap sync android` (5 plugin Capacitor).
-  - Đã tích hợp cầu nối Android Share Sheet (`ACTION_SEND` & `ACTION_SEND_MULTIPLE`) trong `AndroidManifest.xml`, `MainActivity.java` và `shareIntent.ts`.
-  - Đóng gói thành công bằng `gradlew.bat assembleDebug` (`BUILD SUCCESSFUL`, 220/220 tasks):
-    - Đường dẫn tiện lấy: `D:\Projects\sotien-app\releases\SoTien-v1.0.0-debug.apk`
-    - Đường dẫn Gradle gốc: `D:\Projects\sotien-app\frontend\android\app\build\outputs\apk\debug\app-debug.apk`
-    - Dung lượng: `6,826,523 bytes` (~6,51 MB) · SHA-256: `AA398C5BD040ACADA1961BBEDF49F61F237ABB7295313AC54B9F2CE79148EFFD`
-    - `apksigner verify`: Pass (`Android Debug`) · `aapt2`: `com.sotien.app`, nhãn `Sổ Tiền`, target SDK 35, đủ `android.intent.action.SEND` và `SEND_MULTIPLE`.
-- **Kiểm định trước đó (`verified-local` + `verified-live` Gemini)**:
-  - `frontend`: `typecheck` (0 lỗi), `vitest` (6/6 pass), `vite build` (pass).
-  - `backend`: `npm run check` (`tsc`, `wrangler deploy --dry-run`, 8/8 Workerd/D1 integration tests pass).
-  - E2E trình duyệt cục bộ + quét ảnh biên lai tổng hợp qua Gemini `gemini-3.5-flash-lite` thật: pass 100% (trích xuất chính xác `185.000đ`, tổng tháng khớp D1 `305.000đ`, quét lại trả đúng `duplicateWarning.reason = "image_hash"`).
+## 2. Đã xác minh
+- `backend`: `npm run check` → typecheck + 12/12 test pass (gồm 4 test mới cho endpoint public: có/không header Authorization, hash sai, ảnh không phải biên lai).
+- Cloudflare Worker deploy: Version `92cd1cfb-e9d6-46ed-bf24-09ae28ba3efc`, `[placement] region = "gcp:asia-southeast1"` (tránh HKG bị Gemini chặn). `POST /api/public/receipts/parse` (ảnh PNG 1x1, không token) → `HTTP 200` (`verified-live`).
+- `frontend`: `typecheck` sạch, `vitest` 12/12 (compareSemver, localDb khởi tạo/CRUD/thống kê, trùng lặp 3 tầng, sao lưu/khôi phục/xoá), `vite build` + `cap sync` pass.
+- APK: xem mục 3.
 
-## 2. Các mục chưa xác minh trên thiết bị thật (cần kiểm tra thủ công sau khi cài)
-- Chưa cài đặt và test trực tiếp `SoTien-v1.0.0-debug.apk` trên điện thoại Android vật lý (vì chưa cắm cáp USB/`adb devices` trống), bao gồm thử nút **Chia sẻ (Share)** ảnh từ app ngân hàng thật vào `Sổ Tiền`.
-- D1 production đang giữ sạch 100% (0 user) để bạn tự đăng nhập bootstrap admin lần đầu trực tiếp từ điện thoại bằng tài khoản trong `backend/.dev.vars`. Sau khi tạo xong tài khoản admin đầu tiên trên production, nên xóa 2 secret bootstrap bằng `npx wrangler secret delete BOOTSTRAP_ADMIN_USERNAME` và `npx wrangler secret delete BOOTSTRAP_ADMIN_PASSWORD`.
-- APK hiện ký bằng Debug keystore (cài nội bộ trực tiếp bình thường trên mọi máy Android; chỉ cần Release keystore nếu sau này đưa lên Google Play).
+## 3. APK v2.0.0
+- Build: `gradlew.bat assembleRelease`, ký bằng keystore cố định `frontend/android/sotien-release.jks` (gitignored, cùng `keystore.properties`). **Hãy sao lưu 2 file này**: mất keystore thì không thể cập nhật đè các bản sau.
+- Kết quả `apksigner`/`aapt2`/SHA-256: điền sau khi build xong (xem walkthrough).
+
+## 4. Chưa xác minh (cần kiểm tra trên điện thoại thật)
+- Cài `SoTien-v2.0.0.apk`, thử Share ảnh từ app ngân hàng thật.
+- Luồng OTA: bản `v2.0.0` → release cao hơn (tải, quyền "cài từ nguồn này", trình cài đặt).
+- Cài v2.0 release phải gỡ v1.0 debug trước một lần (khác chữ ký).

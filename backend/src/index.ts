@@ -4,7 +4,7 @@ import { API_ROUTES, type ApiErrorPayload } from '../../shared/api-contract';
 import { authenticate, registerAdmin, registerAuth } from './auth';
 import { HttpError, type AppEnv } from './core';
 import { registerCategories, registerLedgers } from './ledgers';
-import { registerReceipts } from './receipts';
+import { registerPublicReceipts, registerReceipts } from './receipts';
 import { registerTransactions } from './transactions';
 
 const app = new Hono<AppEnv>();
@@ -42,6 +42,18 @@ app.notFound((c) => c.json<ApiErrorPayload>({
 }, 404));
 
 registerAuth(app);
+app.use(API_ROUTES.publicParseReceipt, async (c, next) => {
+  if (c.req.method === 'POST' && c.env.RECEIPT_RATE_LIMITER) {
+    const key = `public:${c.req.header('CF-Connecting-IP') ?? 'anonymous'}`;
+    const { success } = await c.env.RECEIPT_RATE_LIMITER.limit({ key });
+    if (!success) {
+      c.header('Retry-After', '60');
+      throw new HttpError(429, 'RATE_LIMITED', 'Bạn đã quét quá nhiều ảnh. Vui lòng thử lại sau.');
+    }
+  }
+  await next();
+});
+registerPublicReceipts(app);
 app.use('/api/*', authenticate);
 app.use(API_ROUTES.parseReceipt, async (c, next) => {
   if (c.req.method === 'POST' && c.env.RECEIPT_RATE_LIMITER) {

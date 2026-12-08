@@ -1,5 +1,5 @@
 import type { Hono } from 'hono';
-import { API_ROUTES } from '../../shared/api-contract';
+import { API_ROUTES, DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from '../../shared/api-contract';
 import type {
   CategoryItem,
   DuplicateWarning,
@@ -297,6 +297,36 @@ async function attachDuplicateWarnings(
     if (candidate?.referenceId) drafts[index].duplicateWarning = warning('reference_code', candidate.referenceId);
     else if (candidate?.fuzzyId) drafts[index].duplicateWarning = warning('fuzzy_time_amount', candidate.fuzzyId);
   }
+}
+
+export function registerPublicReceipts(app: Hono<AppEnv>): void {
+  app.post(API_ROUTES.publicParseReceipt, async (c) => {
+    const body = await readBody(c, MAX_BASE64_LENGTH + 16 * 1024);
+    const input = parseInput({ ...body, ledgerId: 'public' });
+    const rawCategories = Array.isArray(body.categories) ? body.categories.slice(0, 50) : [];
+    let categories: CategoryItem[] = [];
+    for (const [index, raw] of rawCategories.entries()) {
+      const row = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+      if ((row.type !== 'expense' && row.type !== 'income') || typeof row.name !== 'string') continue;
+      const name = row.name.trim().slice(0, 80);
+      if (!name) continue;
+      categories.push({
+        id: `pub_${index}`, ledgerId: 'public', name, icon: '', color: '#64748B',
+        type: row.type, monthlyBudget: null, sortOrder: index,
+      });
+    }
+    if (!categories.length) {
+      categories = [...DEFAULT_EXPENSE_CATEGORIES, ...DEFAULT_INCOME_CATEGORIES].map((cat, index) => ({
+        ...cat, id: `pub_${index}`, ledgerId: 'public',
+      }));
+    }
+    const hints = Array.isArray(body.ownAccountHints)
+      ? body.ownAccountHints.filter((h): h is string => typeof h === 'string').map((h) => h.trim().slice(0, 100)).filter(Boolean).slice(0, 30)
+      : [];
+    const user = { ownAccountHints: hints } as UserProfile;
+    const result = await extractReceipts(c.env, input, categories, user);
+    return c.json<ParseReceiptResponse>(result);
+  });
 }
 
 export function registerReceipts(app: Hono<AppEnv>): void {

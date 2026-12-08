@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { AlertCircle, Check, Pencil, Users } from 'lucide-react';
 import { formatVnd, parseVndAmount } from '@shared/money';
 import { api } from '@/services/api';
@@ -114,47 +114,6 @@ export function BudgetsPage() {
           </div>
         )}
       </section>
-
-      {/* Đối soát thành viên cho Sổ chung */}
-      {activeLedger?.type === 'shared' && (
-        <section className="rounded-3xl oled-card p-4">
-          <div className="mb-3 flex items-center gap-2">
-            <Users className="h-4 w-4 text-sky-400" />
-            <h2 className="text-sm font-bold">Đối soát thành viên tháng này</h2>
-          </div>
-
-          {!summary?.byMember.length ? (
-            <p className="text-xs text-[var(--text-muted)]">Chưa có giao dịch chung nào.</p>
-          ) : (
-            <div className="space-y-3">
-              {summary.byMember.map((m) => (
-                <div key={m.userId} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <div>
-                      <span className="font-bold text-[var(--text-primary)]">{m.displayName}</span>
-                      <span className="ml-1.5 text-[11px] text-[var(--text-muted)]">
-                        ({m.count} giao dịch)
-                      </span>
-                    </div>
-                    <div className="tabular-nums text-right">
-                      <span className="font-bold text-[var(--text-primary)]">
-                        {formatVnd(m.expenseTotal)}
-                      </span>
-                      <span className="ml-1.5 text-[11px] text-sky-400">{m.percentage}%</span>
-                    </div>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
-                    <div
-                      className="h-full rounded-full bg-sky-400"
-                      style={{ width: `${Math.min(100, m.percentage)}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
 
       {/* Hạn mức theo từng danh mục */}
       <section className="rounded-3xl oled-card p-4">

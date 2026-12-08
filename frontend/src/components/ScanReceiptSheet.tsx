@@ -17,7 +17,7 @@ import { formatVnd, parseVndAmount } from '@shared/money';
 import { compressReceiptImage, formatBytes } from '@/lib/imageCompress';
 import { parseQuickText } from '@/lib/quickTextParser';
 import { triggerHaptic } from '@/lib/tokenStorage';
-import { api, IS_MOCK_MODE } from '@/services/api';
+import { api } from '@/services/api';
 import { useLedger } from '@/store/LedgerContext';
 import { CategoryPicker } from './CategoryPicker';
 
@@ -280,12 +280,6 @@ export function ScanReceiptSheet({
         <div className="flex-1 overflow-y-auto px-5 pb-5 space-y-4">
           {mode === 'scan' ? (
             <>
-              {IS_MOCK_MODE && (
-                <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-300">
-                  <strong>Chế độ Mock:</strong> Chọn bất kỳ ảnh nào để xem luồng nén ảnh thực tế trên máy + mô phỏng Gemini AI đọc bill & phát hiện gửi trùng.
-                </div>
-              )}
-
               <div>
                 <input
                   type="text"

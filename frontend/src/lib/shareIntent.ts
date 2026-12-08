@@ -1,6 +1,4 @@
-import { App as CapApp } from '@capacitor/app';
-import { Capacitor } from '@capacitor/core';
-
+﻿
 export interface SharedFilesEventDetail {
   files: File[];
   caption?: string;
@@ -58,10 +56,9 @@ export function dispatchSharedReceiptFiles(files: File[], caption?: string): voi
 }
 
 /**
- * Đăng ký lắng nghe Deep Link (/invite/:code) và ảnh được chia sẻ từ menu Share Android.
+ * Đăng ký lắng nghe ảnh được chia sẻ từ menu Share Android.
  */
 export function subscribeNativeIntents(handlers: {
-  onInviteCode: (code: string) => void;
   onSharedFiles: (detail: SharedFilesEventDetail) => void;
 }): () => void {
   const onWindowShare = (evt: Event) => {
@@ -86,33 +83,8 @@ export function subscribeNativeIntents(handlers: {
     }
   }
 
-  let removeCapListener: (() => void) | null = null;
-
-  if (Capacitor.isNativePlatform()) {
-    CapApp.addListener('appUrlOpen', ({ url }) => {
-      try {
-        const parsed = new URL(url);
-        const match = parsed.pathname.match(/\/invite\/([A-Za-z0-9_-]+)/);
-        if (match?.[1]) {
-          handlers.onInviteCode(match[1]);
-        }
-        const queryInvite = parsed.searchParams.get('invite');
-        if (queryInvite) {
-          handlers.onInviteCode(queryInvite);
-        }
-      } catch {
-        // Bỏ qua URL không hợp lệ
-      }
-    }).then((handle) => {
-      removeCapListener = () => {
-        handle.remove().catch(() => {});
-      };
-    });
-  }
-
   return () => {
     window.removeEventListener(SHARED_EVENT_NAME, onWindowShare);
     window.__sotienReceiveSharedImages = undefined;
-    if (removeCapListener) removeCapListener();
   };
 }

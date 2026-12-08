@@ -1,9 +1,8 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+﻿import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type {
   CategoryItem,
   CreateLedgerRequest,
   CreateTransactionRequest,
-  LedgerMemberInfo,
   LedgerSummary,
   MonthlySummaryResponse,
   TransactionItem,
@@ -11,7 +10,6 @@ import type {
 } from '@shared/api-contract';
 import { getCurrentMonthKey, shiftMonthKey } from '@shared/money';
 import { api } from '@/services/api';
-import { useAuth } from './AuthContext';
 
 interface LedgerContextValue {
   ledgers: LedgerSummary[];
@@ -20,7 +18,6 @@ interface LedgerContextValue {
   categories: CategoryItem[];
   transactions: TransactionItem[];
   summary: MonthlySummaryResponse | null;
-  members: LedgerMemberInfo[];
   loading: boolean;
   selectLedger: (ledgerId: string) => void;
   changeMonth: (delta: number) => void;
@@ -36,7 +33,6 @@ const LAST_LEDGER_KEY = 'sotien_last_ledger_id';
 const LedgerContext = createContext<LedgerContextValue | null>(null);
 
 export function LedgerProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
   const [ledgers, setLedgers] = useState<LedgerSummary[]>([]);
   const [activeLedgerId, setActiveLedgerId] = useState<string | null>(() => {
     try {
@@ -49,7 +45,6 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [transactions, setTransactions] = useState<TransactionItem[]>([]);
   const [summary, setSummary] = useState<MonthlySummaryResponse | null>(null);
-  const [members, setMembers] = useState<LedgerMemberInfo[]>([]);
   const [loading, setLoading] = useState(false);
 
   const activeLedger = ledgers.find((l) => l.id === activeLedgerId) ?? ledgers[0] ?? null;
@@ -57,23 +52,20 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
   const loadLedgerData = useCallback(async (ledgerId: string, month: string) => {
     setLoading(true);
     try {
-      const [cats, txs, sum, mems] = await Promise.all([
+      const [cats, txs, sum] = await Promise.all([
         api.getCategories(ledgerId),
         api.getTransactions(ledgerId, month),
         api.getMonthlySummary(ledgerId, month),
-        api.getLedgerMembers(ledgerId, month),
       ]);
       setCategories(cats);
       setTransactions(txs);
       setSummary(sum);
-      setMembers(mems);
     } finally {
       setLoading(false);
     }
   }, []);
 
   const refreshAll = useCallback(async () => {
-    if (!user) return;
     const list = await api.getLedgers();
     setLedgers(list);
     const chosen = list.find((l) => l.id === activeLedgerId) ?? list[0] ?? null;
@@ -83,19 +75,11 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
       }
       await loadLedgerData(chosen.id, activeMonth);
     }
-  }, [user, activeLedgerId, activeMonth, loadLedgerData]);
+  }, [activeLedgerId, activeMonth, loadLedgerData]);
 
   useEffect(() => {
-    if (!user) {
-      setLedgers([]);
-      setCategories([]);
-      setTransactions([]);
-      setSummary(null);
-      setMembers([]);
-      return;
-    }
     refreshAll();
-  }, [user, refreshAll]);
+  }, [refreshAll]);
 
   const selectLedger = (ledgerId: string) => {
     setActiveLedgerId(ledgerId);
@@ -144,7 +128,6 @@ export function LedgerProvider({ children }: { children: React.ReactNode }) {
         categories,
         transactions,
         summary,
-        members,
         loading,
         selectLedger,
         changeMonth,
@@ -166,3 +149,4 @@ export function useLedger(): LedgerContextValue {
   if (!ctx) throw new Error('useLedger must be used within LedgerProvider');
   return ctx;
 }
+

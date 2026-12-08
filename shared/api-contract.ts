@@ -174,6 +174,27 @@ export interface ParseReceiptResponse {
   drafts: ParsedReceiptDraft[];
 }
 
+export interface PublicParseReceiptRequest {
+  mimeType: 'image/jpeg' | 'image/webp' | 'image/png';
+  imageBase64: string;
+  imageHash: string;
+  caption?: string;
+  categories?: Array<{ name: string; type: 'expense' | 'income' }>;
+  ownAccountHints?: string[];
+}
+
+export interface LocalBackupPayload {
+  schemaVersion: 2;
+  exportedAt: string;
+  settings: {
+    ownAccountHints: string[];
+    theme?: 'dark' | 'light';
+  };
+  ledgers: LedgerSummary[];
+  categories: CategoryItem[];
+  transactions: TransactionItem[];
+}
+
 export interface CategoryBreakdownItem {
   categoryId: string | null;
   name: string;
@@ -262,6 +283,7 @@ export const API_ROUTES = {
   summary: (ledgerId: string, month: string) =>
     `/api/ledgers/${ledgerId}/summary?month=${encodeURIComponent(month)}`,
   parseReceipt: '/api/receipts/parse',
+  publicParseReceipt: '/api/public/receipts/parse',
   adminInvites: '/api/admin/invites',
   adminInviteByCode: (code: string) => `/api/admin/invites/${encodeURIComponent(code)}`,
   adminUsers: '/api/admin/users',
